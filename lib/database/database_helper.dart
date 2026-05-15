@@ -17,17 +17,16 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDatabase() async {
-    String path = join(await getDatabasesPath(), 'medical_locator.db');
+    String path = join(await getDatabasesPath(), 'mediseena.db');
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
   }
 
   Future<void> _onCreate(Database db, int version) async {
-    // Facilities table
     await db.execute('''
       CREATE TABLE facilities(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,21 +36,11 @@ class DatabaseHelper {
         phone TEXT NOT NULL,
         services TEXT NOT NULL,
         latitude REAL NOT NULL,
-        longitude REAL NOT NULL
+        longitude REAL NOT NULL,
+        addedBy INTEGER NOT NULL
       )
     ''');
 
-    // Cache metadata table
-    await db.execute('''
-      CREATE TABLE cache_meta(
-        id INTEGER PRIMARY KEY,
-        last_fetched INTEGER NOT NULL,
-        fetch_lat REAL NOT NULL,
-        fetch_lon REAL NOT NULL
-      )
-    ''');
-
-    // Users table
     await db.execute('''
       CREATE TABLE users(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,99 +50,99 @@ class DatabaseHelper {
       )
     ''');
 
-    // Session table — stores currently logged in user id
     await db.execute('''
       CREATE TABLE session(
         id INTEGER PRIMARY KEY,
         user_id INTEGER NOT NULL
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE deleted_facilities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT,
+        type TEXT,
+        latitude REAL,
+        longitude REAL,
+        deletedBy INTEGER
+      )
+    ''');
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
+      // Add the missing addedBy column to existing installations
+      await db.execute(
+        'ALTER TABLE facilities ADD COLUMN addedBy INTEGER NOT NULL DEFAULT 0'
+      );
+    }
+    if (oldVersion < 3) {
       await db.execute('''
-        CREATE TABLE IF NOT EXISTS users(
+        CREATE TABLE IF NOT EXISTS deleted_facilities (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          email TEXT NOT NULL UNIQUE,
-          password TEXT NOT NULL
-        )
-      ''');
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS session(
-          id INTEGER PRIMARY KEY,
-          user_id INTEGER NOT NULL
+          name TEXT,
+          type TEXT,
+          latitude REAL,
+          longitude REAL,
+          deletedBy INTEGER
         )
       ''');
     }
-  }
 
-  // ── Cache ─────────────────────────────────────────────────
-  Future<bool> isCacheFresh(double lat, double lon) async {
-    final db = await database;
-    final meta = await db.query('cache_meta', limit: 1);
-    if (meta.isEmpty) return false;
-
-    final lastFetched = meta.first['last_fetched'] as int;
-    final fetchLat = meta.first['fetch_lat'] as double;
-    final fetchLon = meta.first['fetch_lon'] as double;
-
-    final ageMs = DateTime.now().millisecondsSinceEpoch - lastFetched;
-    final isRecent = ageMs < const Duration(hours: 1).inMilliseconds;
-    final latDiff = (fetchLat - lat).abs();
-    final lonDiff = (fetchLon - lon).abs();
-    final isNearby = latDiff < 0.02 && lonDiff < 0.02;
-
-    return isRecent && isNearby;
-  }
-
-  Future<void> cacheFacilities(
-      List<Facility> facilities, double lat, double lon) async {
-    final db = await database;
-    await db.delete('facilities');
-    await db.delete('cache_meta');
-    for (final facility in facilities) {
-      await db.insert('facilities', facility.toMap());
-    }
-    if (facilities.isNotEmpty) {
-      await db.insert('cache_meta', {
-        'id': 1,
-        'last_fetched': DateTime.now().millisecondsSinceEpoch,
-        'fetch_lat': lat,
-        'fetch_lon': lon,
-      });
-    }
   }
 
   // ── Facilities ────────────────────────────────────────────
+  Future<int> insertFacility(Facility facility, int userId) async {
+    final db = await database;
+
+    return await db.insert('facilities', {
+      ...facility.toMap(),
+      'addedBy': userId,
+    });
+  }
+
+  Future<int> restoreFacility(Facility facility, int userId) async {
+    final db = await database;
+
+    return await db.insert('facilities', {
+      'id': facility.id, // important for true undo
+      'name': facility.name,
+      'type': facility.type,
+      'address': facility.address,
+      'phone': facility.phone,
+      'services': facility.services,
+      'latitude': facility.latitude,
+      'longitude': facility.longitude,
+      'addedBy': userId,
+    });
+  }
+
   Future<List<Facility>> getFacilities() async {
     final db = await database;
-    final maps = await db.query('facilities');
+    final maps = await db.query('facilities', orderBy: 'name ASC');
     return List.generate(maps.length, (i) => Facility.fromMap(maps[i]));
   }
 
-  Future<List<Facility>> searchFacilities(String keyword) async {
+  Future<int> deleteFacility(int id, int userId, Facility facility) async {
     final db = await database;
-    final maps = await db.query(
+
+    // 1. Log to deleted_facilities FIRST
+    await db.insert('deleted_facilities', {
+      'name': facility.name,
+      'type': facility.type,
+      'latitude': facility.latitude,
+      'longitude': facility.longitude,
+      'deletedBy': userId,
+    });
+
+    // 2. Then delete from main table
+    return await db.delete(
       'facilities',
-      where: 'name LIKE ? OR type LIKE ? OR services LIKE ? OR address LIKE ?',
-      whereArgs: [
-        '%$keyword%',
-        '%$keyword%',
-        '%$keyword%',
-        '%$keyword%',
-      ],
+      where: 'id = ?',
+      whereArgs: [id],
     );
-    return List.generate(maps.length, (i) => Facility.fromMap(maps[i]));
   }
 
-  Future<bool> isEmpty() async {
-    final db = await database;
-    final result =
-        await db.rawQuery('SELECT COUNT(*) as count FROM facilities');
-    return (result.first['count'] as int) == 0;
-  }
 
   // ── Users ─────────────────────────────────────────────────
   Future<bool> registerUser(User user) async {
@@ -162,7 +151,6 @@ class DatabaseHelper {
       await db.insert('users', user.toMap());
       return true;
     } catch (e) {
-      // email UNIQUE constraint failed = already registered
       return false;
     }
   }
@@ -202,6 +190,37 @@ class DatabaseHelper {
     if (session.isEmpty) return null;
     final userId = session.first['user_id'] as int;
     return getUserById(userId);
+  }
+
+  Future<void> logout() async {
+    final db = await database;
+    await db.delete('session');
+  }
+
+  Future<List<Facility>> getAddedFacilitiesByUser(
+      int userId) async {
+    final db = await database;
+
+    final result = await db.query(
+      'facilities',
+      where: 'addedBy = ?',
+      whereArgs: [userId],
+    );
+
+    return result.map((e) => Facility.fromMap(e)).toList();
+  }
+
+  Future<List<Facility>> getDeletedFacilitiesByUser(
+      int userId) async {
+    final db = await database;
+
+    final result = await db.query(
+      'deleted_facilities',
+      where: 'deletedBy = ?',
+      whereArgs: [userId],
+    );
+
+    return result.map((e) => Facility.fromMap(e)).toList();
   }
 
   Future<void> clearSession() async {

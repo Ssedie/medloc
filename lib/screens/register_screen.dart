@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:medical_locator/screens/landing_screen.dart';
 import '../database/database_helper.dart';
 import '../models/user.dart';
 import 'login_screen.dart';
@@ -90,7 +91,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (_) => HomeScreen(user: loggedIn),
+            builder: (_) => LandingScreen(user: loggedIn),
           ),
         );
       }
@@ -160,21 +161,30 @@ class _RegisterScreenState extends State<RegisterScreen>
                           text: const TextSpan(
                             children: [
                               TextSpan(
-                                text: 'Medi',
+                                text: 'MEDI',
                                 style: TextStyle(
-                                  fontSize: 28,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                   color: _darkText,
-                                  letterSpacing: -0.5,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
                               TextSpan(
-                                text: 'seena',
+                                text: 'SEE',
                                 style: TextStyle(
-                                  fontSize: 28,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                   color: _teal,
-                                  letterSpacing: -0.5,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                              TextSpan(
+                                text: 'NA',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: _darkText,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
                             ],

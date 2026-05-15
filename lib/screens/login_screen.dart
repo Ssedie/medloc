@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
 import 'home_screen.dart';
+import 'landing_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -72,7 +73,7 @@ class _LoginScreenState extends State<LoginScreen>
       await db.saveSession(user.id!);
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => HomeScreen(user: user)),
+        MaterialPageRoute(builder: (_) => LandingScreen(user: user)),
       );
     } else {
       setState(() {
@@ -140,21 +141,30 @@ class _LoginScreenState extends State<LoginScreen>
                           text: const TextSpan(
                             children: [
                               TextSpan(
-                                text: 'Medi',
+                                text: 'MEDI',
                                 style: TextStyle(
-                                  fontSize: 28,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                   color: _darkText,
-                                  letterSpacing: -0.5,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
                               TextSpan(
-                                text: 'seena',
+                                text: 'SEE',
                                 style: TextStyle(
-                                  fontSize: 28,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                   color: _teal,
-                                  letterSpacing: -0.5,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                              TextSpan(
+                                text: 'NA',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: _darkText,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
                             ],

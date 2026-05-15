@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
 import '../models/facility.dart';
 import 'map_screen.dart';
 
@@ -19,11 +20,28 @@ class FacilityDetailScreen extends StatelessWidget {
   static const _darkText = Color(0xFF0B2D2A);
   static const _subText = Color(0xFF6B8F8C);
 
-  void _callFacility() async {
-    final url = 'tel:${facility.phone}';
-    if (await canLaunchUrl(Uri.parse(url))) {
-      await launchUrl(Uri.parse(url));
-    }
+  void _copyPhone(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: facility.phone));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        backgroundColor: const Color(0xFF0B2D2A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        content: Row(
+          children: [
+            const Icon(Icons.copy_rounded, color: Color(0xFF06D6A0), size: 16),
+            const SizedBox(width: 10),
+            Text(
+              '${facility.phone} copied!',
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ],
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   void _navigateToMap(BuildContext context) {
@@ -220,10 +238,10 @@ class FacilityDetailScreen extends StatelessWidget {
                     children: [
                       Expanded(
                         child: _actionButton(
-                          icon: Icons.phone_rounded,
-                          label: 'Call',
+                          icon: Icons.copy_rounded,
+                          label: 'Copy Number',
                           color: const Color(0xFF4A90D9),
-                          onTap: _callFacility,
+                          onTap: () => _copyPhone(context),
                         ),
                       ),
                       const SizedBox(width: 12),
